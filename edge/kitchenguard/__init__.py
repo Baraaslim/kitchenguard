@@ -1,0 +1,1 @@
+"""KitchenGuard edge vision package."""

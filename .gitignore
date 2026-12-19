@@ -1,0 +1,28 @@
+# Secrets: never commit passwords or Wi-Fi credentials
+.env
+secrets.h
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Model weights and exports (large, can be re-downloaded or rebuilt)
+*.pt
+*.onnx
+*.engine
+*.torchscript
+
+# Training output, datasets and test footage
+runs/
+datasets/
+footage/
+*.mp4
+*.avi
+*.mov
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
