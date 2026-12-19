@@ -1,6 +1,7 @@
 """Draw boxes, IDs, skeletons and zones on the frame."""
 
 import cv2
+import numpy as np
 
 # Pairs of keypoints to connect. Order of the 17 COCO keypoints: 0 nose, 1-2 eyes,
 # 3-4 ears, 5-6 shoulders, 7-8 elbows, 9-10 wrists, 11-12 hips, 13-14 knees, 15-16 ankles.
@@ -31,6 +32,16 @@ def draw_people(frame, people):
                 cv2.line(frame, _pixel(points[a]), _pixel(points[b]), color, 2)
         for point in points[visible]:
             cv2.circle(frame, _pixel(point), 3, (255, 255, 255), -1)
+
+
+def draw_zones(frame, zones, occupancy):
+    """Draw each zone outline with the number of people inside it."""
+    height, width = frame.shape[:2]
+    for name, polygon in zones.items():
+        points = (np.array(polygon) * [width, height]).astype(np.int32)
+        cv2.polylines(frame, [points], True, (255, 255, 255), 2)
+        x, y = points[0].tolist()
+        _label(frame, f"{name}: {occupancy.get(name, 0)}", x, y, (255, 255, 255))
 
 
 def draw_status(frame, fps, inference_ms, people_count):

@@ -22,6 +22,10 @@ class VideoSource:
     Files are read in order, so no frame is missed. Live sources are read in a
     background thread that keeps only the newest frame. If the AI is slower
     than the camera, we skip old frames instead of falling behind real time.
+
+    self.timestamp is when the last returned frame was captured, in seconds. For
+    files it follows the video's own clock, so dwell times are right even if we
+    process the file faster than real time.
     """
 
     def __init__(self, source):
@@ -36,7 +40,13 @@ class VideoSource:
             self._capture.release()
             raise ConnectionError(f"Cannot open video source: {source}")
 
-        if self.is_live:
+        self.timestamp = time.time()
+
+        if not self.is_live:
+            self._file_start = self.timestamp
+            self._file_fps = self._capture.get(cv2.CAP_PROP_FPS) or 30
+            self._file_frames = 0
+        else:
             self._frame = None
             self._running = True
             self._new_frame = threading.Condition()
@@ -63,7 +73,7 @@ class VideoSource:
             ok, frame = self._capture.read()
             if ok:
                 with self._new_frame:
-                    self._frame = frame
+                    self._frame = (frame, time.time())
                     self._new_frame.notify()
             else:
                 self._capture.release()
@@ -76,7 +86,11 @@ class VideoSource:
         """Return the next frame, or None when a video file ends."""
         if not self.is_live:
             ok, frame = self._capture.read()
-            return frame if ok else None
+            if not ok:
+                return None
+            self.timestamp = self._file_start + self._file_frames / self._file_fps
+            self._file_frames += 1
+            return frame
 
         with self._new_frame:
             arrived = self._new_frame.wait_for(
@@ -84,7 +98,8 @@ class VideoSource:
             )
             if not arrived:
                 raise ConnectionError(f"No video received for {STALL_TIMEOUT_S} seconds")
-            frame, self._frame = self._frame, None  # never hand out the same frame twice
+            frame, self.timestamp = self._frame
+            self._frame = None  # never hand out the same frame twice
             return frame
 
     def close(self):

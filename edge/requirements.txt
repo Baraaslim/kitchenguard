@@ -6,3 +6,4 @@ ultralytics==8.4.249
 opencv-python==5.1.0.95
 pyyaml==6.0.5
 lap==0.5.14
+pytest==9.2.0

@@ -1,6 +1,9 @@
 # Camera source, models, thresholds and rules. Filled in from step 2.
 
+site: "demo-kitchen"
+
 camera:
+  id: "cam1"
   # Default video source. Accepts any one of:
   #   RTSP stream:  "rtsp://192.168.100.33:554/stream"  (iPhone as IP camera)
   #   USB webcam:   0
@@ -12,3 +15,7 @@ person_model:
   tracker: "bytetrack.yaml"               # ByteTrack defaults from Ultralytics
   device: 0                               # first NVIDIA GPU; "cpu" also works
   image_size: 640
+
+zone_rules:
+  confirm_s: 0.5     # must be in (or out of) a zone this long before it counts
+  track_lost_s: 2.0  # not seen for this long = the person has left

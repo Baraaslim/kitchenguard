@@ -5,15 +5,18 @@ Run from the project folder:
 """
 
 import argparse
+import json
 import time
 from collections import deque
 
 import cv2
 
-from kitchenguard.config import load_config
-from kitchenguard.overlay import draw_people, draw_status
+from kitchenguard.config import load_config, load_zones
+from kitchenguard.events import make_event
+from kitchenguard.overlay import draw_people, draw_status, draw_zones
 from kitchenguard.tracker import PersonTracker
 from kitchenguard.video_source import VideoSource
+from kitchenguard.zones import ZoneMonitor, floor_point
 
 WINDOW = "KitchenGuard (press q to quit)"
 
@@ -26,10 +29,20 @@ def parse_args():
     return parser.parse_args()
 
 
+def report(events, config):
+    """Print events for now; publisher.py sends them over MQTT from step 4."""
+    for event in events:
+        print(json.dumps(make_event(event, config["site"], config["camera"]["id"])))
+
+
 def main():
     args = parse_args()
     config = load_config()
     tracker = PersonTracker(config["person_model"])
+    zones = load_zones()
+    if not zones:
+        print("No zones drawn yet. Run tools/draw_zones.py first to get zone events.")
+    monitor = ZoneMonitor(zones, **config["zone_rules"])
     source = VideoSource(args.source or config["camera"]["source"])
 
     finish_times = deque(maxlen=30)  # FPS is averaged over the last 30 frames
@@ -47,11 +60,16 @@ def main():
             seen_ids.update(person.track_id for person in people)
             frame_count += 1
 
+            height, width = frame.shape[:2]
+            positions = {p.track_id: floor_point(p.box, width, height) for p in people}
+            report(monitor.update(positions, source.timestamp), config)
+
             finish_times.append(time.perf_counter())
             if len(finish_times) > 1:
                 fps = (len(finish_times) - 1) / (finish_times[-1] - finish_times[0])
 
             if not args.no_window:
+                draw_zones(frame, zones, monitor.occupancy())
                 draw_people(frame, people)
                 draw_status(frame, fps, tracker.inference_ms, len(people))
                 cv2.imshow(WINDOW, frame)
@@ -62,6 +80,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        report(monitor.close(), config)  # people still inside when we stop
         source.close()
         cv2.destroyAllWindows()
 
