@@ -1,1 +1,73 @@
-"""Entry point: reads the camera, runs the pipeline and shows the result. Built in step 2."""
+"""Entry point: reads the camera, runs the pipeline and shows the result.
+
+Run from the project folder:
+    edge/.venv/Scripts/python edge/main.py
+"""
+
+import argparse
+import time
+from collections import deque
+
+import cv2
+
+from kitchenguard.config import load_config
+from kitchenguard.overlay import draw_people, draw_status
+from kitchenguard.tracker import PersonTracker
+from kitchenguard.video_source import VideoSource
+
+WINDOW = "KitchenGuard (press q to quit)"
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="KitchenGuard edge vision app")
+    parser.add_argument("--source", help="override camera.source from the config")
+    parser.add_argument("--no-window", action="store_true", help="run without showing video")
+    parser.add_argument("--max-frames", type=int, help="stop after this many frames")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    config = load_config()
+    tracker = PersonTracker(config["person_model"])
+    source = VideoSource(args.source or config["camera"]["source"])
+
+    finish_times = deque(maxlen=30)  # FPS is averaged over the last 30 frames
+    frame_count = 0
+    fps = 0.0
+    seen_ids = set()
+
+    try:
+        while args.max_frames is None or frame_count < args.max_frames:
+            frame = source.read()
+            if frame is None:  # end of a video file
+                break
+
+            people = tracker.update(frame)
+            seen_ids.update(person.track_id for person in people)
+            frame_count += 1
+
+            finish_times.append(time.perf_counter())
+            if len(finish_times) > 1:
+                fps = (len(finish_times) - 1) / (finish_times[-1] - finish_times[0])
+
+            if not args.no_window:
+                draw_people(frame, people)
+                draw_status(frame, fps, tracker.inference_ms, len(people))
+                cv2.imshow(WINDOW, frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+                if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                    break  # window closed with the X button
+    except KeyboardInterrupt:
+        pass
+    finally:
+        source.close()
+        cv2.destroyAllWindows()
+
+    print(f"Frames: {frame_count} | last FPS: {fps:.1f} | "
+          f"last inference: {tracker.inference_ms:.1f} ms | IDs seen: {sorted(seen_ids)}")
+
+
+if __name__ == "__main__":
+    main()

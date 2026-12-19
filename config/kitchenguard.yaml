@@ -1,1 +1,14 @@
 # Camera source, models, thresholds and rules. Filled in from step 2.
+
+camera:
+  # Default video source. Accepts any one of:
+  #   RTSP stream:  "rtsp://192.168.100.33:554/stream"  (iPhone as IP camera)
+  #   USB webcam:   0
+  #   Video file:   "footage/clip.mp4"
+  source: "rtsp://192.168.100.33:554/stream"
+
+person_model:
+  weights: "edge/models/yolo26n-pose.pt"  # downloaded on first run
+  tracker: "bytetrack.yaml"               # ByteTrack defaults from Ultralytics
+  device: 0                               # first NVIDIA GPU; "cpu" also works
+  image_size: 640

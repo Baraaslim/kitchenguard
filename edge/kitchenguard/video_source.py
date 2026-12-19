@@ -1,1 +1,95 @@
 """Open a webcam, video file or RTSP stream through one interface."""
+
+import os
+import threading
+import time
+
+import cv2
+
+from .config import project_path
+
+# Use TCP for RTSP: slightly more delay than UDP, but lost packets are resent,
+# so frames do not arrive smeared or half gray.
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
+
+OPEN_TIMEOUT_MS = 10_000
+STALL_TIMEOUT_S = 15
+
+
+class VideoSource:
+    """Gives frames one at a time.
+
+    Files are read in order, so no frame is missed. Live sources are read in a
+    background thread that keeps only the newest frame. If the AI is slower
+    than the camera, we skip old frames instead of falling behind real time.
+    """
+
+    def __init__(self, source):
+        source = str(source)
+        self.is_webcam = source.isdigit()
+        self.is_stream = source.lower().startswith(("rtsp://", "http://", "https://"))
+        self.is_live = self.is_webcam or self.is_stream
+        self.source = source if self.is_live else str(project_path(source))
+
+        self._capture = self._open()
+        if not self._capture.isOpened():
+            self._capture.release()
+            raise ConnectionError(f"Cannot open video source: {source}")
+
+        if self.is_live:
+            self._frame = None
+            self._running = True
+            self._new_frame = threading.Condition()
+            self._thread = threading.Thread(target=self._read_live, daemon=True)
+            self._thread.start()
+
+    def _open(self):
+        if self.is_webcam:
+            return cv2.VideoCapture(int(self.source))
+        if self.is_stream:
+            return cv2.VideoCapture(
+                self.source,
+                cv2.CAP_FFMPEG,
+                [
+                    cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, OPEN_TIMEOUT_MS,
+                    cv2.CAP_PROP_READ_TIMEOUT_MSEC, OPEN_TIMEOUT_MS,
+                ],
+            )
+        return cv2.VideoCapture(self.source)
+
+    def _read_live(self):
+        """Background thread: keep the newest frame, reconnect if the camera drops."""
+        while self._running:
+            ok, frame = self._capture.read()
+            if ok:
+                with self._new_frame:
+                    self._frame = frame
+                    self._new_frame.notify()
+            else:
+                self._capture.release()
+                time.sleep(1)
+                if self._running:
+                    self._capture = self._open()
+        self._capture.release()
+
+    def read(self):
+        """Return the next frame, or None when a video file ends."""
+        if not self.is_live:
+            ok, frame = self._capture.read()
+            return frame if ok else None
+
+        with self._new_frame:
+            arrived = self._new_frame.wait_for(
+                lambda: self._frame is not None, timeout=STALL_TIMEOUT_S
+            )
+            if not arrived:
+                raise ConnectionError(f"No video received for {STALL_TIMEOUT_S} seconds")
+            frame, self._frame = self._frame, None  # never hand out the same frame twice
+            return frame
+
+    def close(self):
+        if self.is_live:
+            self._running = False
+            self._thread.join(timeout=3)
+        else:
+            self._capture.release()
