@@ -14,6 +14,16 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 
 OPEN_TIMEOUT_MS = 10_000
 STALL_TIMEOUT_S = 15
+MAX_SIDE = 1280
+
+
+def shrink(frame):
+    """Make large frames smaller with good quality. 4K straight into the models is slower and
+    made them miss aprons, because their own fast resizing skips most of the pixels."""
+    scale = MAX_SIDE / max(frame.shape[:2])
+    if scale >= 1:
+        return frame
+    return cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
 
 class VideoSource:
@@ -90,7 +100,7 @@ class VideoSource:
                 return None
             self.timestamp = self._file_start + self._file_frames / self._file_fps
             self._file_frames += 1
-            return frame
+            return shrink(frame)
 
         with self._new_frame:
             arrived = self._new_frame.wait_for(
@@ -100,7 +110,7 @@ class VideoSource:
                 raise ConnectionError(f"No video received for {STALL_TIMEOUT_S} seconds")
             frame, self.timestamp = self._frame
             self._frame = None  # never hand out the same frame twice
-            return frame
+        return shrink(frame)
 
     def close(self):
         if self.is_live:
