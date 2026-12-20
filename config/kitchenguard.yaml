@@ -39,6 +39,9 @@ zone_rules:
   confirm_s: 0.5     # must be in (or out of) a zone this long before it counts
   track_lost_s: 2.0  # not seen for this long = the person has left
 
+actuators:
+  vent_fan_off_delay_s: 60  # keep the fan on this long after the cooking zone is empty
+
 mqtt:              # user name and password are in .env
   host: "127.0.0.1"
   port: 1883

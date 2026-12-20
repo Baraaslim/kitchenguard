@@ -32,7 +32,7 @@ CREATE TABLE events (
     ts           TIMESTAMPTZ NOT NULL,
     event_id     UUID NOT NULL,
     site         TEXT NOT NULL,
-    camera       TEXT NOT NULL,
+    camera       TEXT NOT NULL,         -- the camera or device that sent it
     type         TEXT NOT NULL,
     track_id     INTEGER,               -- anonymous, restarts with the edge app
     zone         TEXT,
@@ -51,9 +51,31 @@ CREATE TABLE fridge_telemetry (
     site          TEXT NOT NULL,
     device        TEXT NOT NULL,
     temperature_c REAL NOT NULL,
+    rssi          INTEGER,               -- Wi-Fi signal in dBm, closer to 0 is better
+    uptime_s      INTEGER,               -- falls back to 0 when the ESP32 restarts
     received_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 SELECT create_hypertable('fridge_telemetry', by_range('ts'));
+
+-- "online" or "offline", one row per change.
+CREATE TABLE node_status (
+    ts     TIMESTAMPTZ NOT NULL,
+    site   TEXT NOT NULL,
+    device TEXT NOT NULL,
+    status TEXT NOT NULL
+);
+SELECT create_hypertable('node_status', by_range('ts'));
+
+-- Every command to the light and fan, and the ESP32's answer that it switched.
+CREATE TABLE actuator_log (
+    ts          TIMESTAMPTZ NOT NULL,
+    site        TEXT NOT NULL,
+    actuator    TEXT NOT NULL,           -- "entrance_light" or "vent_fan"
+    state       TEXT NOT NULL,
+    stage       TEXT NOT NULL,           -- "command" from the edge app, "applied" by the ESP32
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+SELECT create_hypertable('actuator_log', by_range('ts'));
 
 -- Grafana only needs to read, so its login cannot change or delete anything.
 \getenv grafana_password GRAFANA_DB_PASSWORD

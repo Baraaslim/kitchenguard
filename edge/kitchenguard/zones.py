@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 
 KITCHEN = "kitchen"
+ENTRANCE = "entrance"
+COOKING = "cooking"
 
 
 def floor_point(box, width, height):

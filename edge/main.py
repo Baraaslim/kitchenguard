@@ -11,6 +11,7 @@ from collections import deque
 
 import cv2
 
+from kitchenguard.actuators import Actuators, VentFan, entrance_light
 from kitchenguard.config import ZONES_PATH, load_config, load_zones, project_path
 from kitchenguard.events import make_event, make_metrics
 from kitchenguard.overlay import draw_people, draw_ppe, draw_status, draw_zones
@@ -18,7 +19,7 @@ from kitchenguard.ppe import PpeDetector, PpeMonitor, attach
 from kitchenguard.publisher import Publisher
 from kitchenguard.tracker import PersonTracker
 from kitchenguard.video_source import VideoSource
-from kitchenguard.zones import KITCHEN, ZoneMonitor, floor_point
+from kitchenguard.zones import COOKING, ENTRANCE, KITCHEN, ZoneMonitor, floor_point
 
 WINDOW = "KitchenGuard (press q to quit)"
 
@@ -64,6 +65,14 @@ def main():
             if publisher:
                 publisher.publish_event(message)
 
+    def switch(name, state):
+        print(f"{name}: {state}")
+        if publisher:
+            publisher.publish_actuator(name, state)
+
+    actuators = Actuators(switch)
+    fan = VentFan(config["actuators"]["vent_fan_off_delay_s"])
+
     next_metrics = 0.0
     finish_times = deque(maxlen=30)  # FPS is averaged over the last 30 frames
     frame_count = 0
@@ -90,6 +99,10 @@ def main():
                 report(ppe_monitor.update(people, attach(ppe_items, people), in_kitchen,
                                           source.timestamp))
 
+            actuators.set("entrance_light", entrance_light(
+                [ppe_monitor.statuses(track_id) for track_id in monitor.people_in(ENTRANCE)]))
+            actuators.set("vent_fan", fan.update(bool(monitor.people_in(COOKING)), source.timestamp))
+
             finish_times.append(time.perf_counter())
             if len(finish_times) > 1:
                 fps = (len(finish_times) - 1) / (finish_times[-1] - finish_times[0])
@@ -115,6 +128,8 @@ def main():
         pass
     finally:
         report(monitor.close())  # people still inside when we stop
+        actuators.set("entrance_light", "off")  # nobody is watching any more
+        actuators.set("vent_fan", "off")
         source.close()
         if publisher:
             publisher.close()
