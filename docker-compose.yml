@@ -1,1 +1,89 @@
-# Docker services: Mosquitto, TimescaleDB, MinIO, ingest, Grafana. Built in step 4.
+# KitchenGuard data services. Start with: docker compose up -d --build
+# The edge vision app is not here: it runs on Windows to use the GPU directly.
+
+name: kitchenguard
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    environment:
+      MQTT_USER: ${MQTT_USER:?copy .env.example to .env first}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?copy .env.example to .env first}
+    # Build the hashed password file from .env on every start, then run the broker.
+    command:
+      - sh
+      - -c
+      - >
+        mosquitto_passwd -b -c /mosquitto/data/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
+        && chown mosquitto:mosquitto /mosquitto/data/passwd
+        && exec mosquitto -c /mosquitto/config/mosquitto.conf
+    ports:
+      - "1883:1883" # open to the home network because the ESP32 connects over Wi-Fi
+    volumes:
+      - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -u \"$$MQTT_USER\" -P \"$$MQTT_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  timescaledb:
+    image: timescale/timescaledb:2.32.3-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kitchenguard
+      POSTGRES_USER: kitchenguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?copy .env.example to .env first}
+    ports:
+      - "127.0.0.1:5432:5432" # this laptop only
+    volumes:
+      # Runs once, when the database is first created.
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - timescale_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kitchenguard -d kitchenguard"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ingest:
+    build: ./ingest
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      PGHOST: timescaledb
+      PGDATABASE: kitchenguard
+      PGUSER: kitchenguard
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:13.2.8
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env first}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:3000:3000" # this laptop only
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+volumes:
+  mosquitto_data:
+  timescale_data:
+  grafana_data:

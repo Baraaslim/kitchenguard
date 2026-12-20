@@ -12,8 +12,9 @@ from collections import deque
 import cv2
 
 from kitchenguard.config import load_config, load_zones
-from kitchenguard.events import make_event
+from kitchenguard.events import make_event, make_metrics
 from kitchenguard.overlay import draw_people, draw_status, draw_zones
+from kitchenguard.publisher import Publisher
 from kitchenguard.tracker import PersonTracker
 from kitchenguard.video_source import VideoSource
 from kitchenguard.zones import ZoneMonitor, floor_point
@@ -25,19 +26,15 @@ def parse_args():
     parser = argparse.ArgumentParser(description="KitchenGuard edge vision app")
     parser.add_argument("--source", help="override camera.source from the config")
     parser.add_argument("--no-window", action="store_true", help="run without showing video")
+    parser.add_argument("--no-publish", action="store_true", help="do not send anything over MQTT")
     parser.add_argument("--max-frames", type=int, help="stop after this many frames")
     return parser.parse_args()
-
-
-def report(events, config):
-    """Print events for now; publisher.py sends them over MQTT from step 4."""
-    for event in events:
-        print(json.dumps(make_event(event, config["site"], config["camera"]["id"])))
 
 
 def main():
     args = parse_args()
     config = load_config()
+    site, camera = config["site"], config["camera"]["id"]
     tracker = PersonTracker(config["person_model"])
     zones = load_zones()
     if not zones:
@@ -45,6 +42,16 @@ def main():
     monitor = ZoneMonitor(zones, **config["zone_rules"])
     source = VideoSource(args.source or config["camera"]["source"])
 
+    publisher = None if args.no_publish else Publisher(config["mqtt"], site, camera)
+
+    def report(events):
+        for event in events:
+            message = make_event(event, site, camera)
+            print(json.dumps(message))
+            if publisher:
+                publisher.publish_event(message)
+
+    next_metrics = 0.0
     finish_times = deque(maxlen=30)  # FPS is averaged over the last 30 frames
     frame_count = 0
     fps = 0.0
@@ -62,11 +69,17 @@ def main():
 
             height, width = frame.shape[:2]
             positions = {p.track_id: floor_point(p.box, width, height) for p in people}
-            report(monitor.update(positions, source.timestamp), config)
+            report(monitor.update(positions, source.timestamp))
 
             finish_times.append(time.perf_counter())
             if len(finish_times) > 1:
                 fps = (len(finish_times) - 1) / (finish_times[-1] - finish_times[0])
+
+            if publisher and source.timestamp >= next_metrics:
+                next_metrics = source.timestamp + config["mqtt"]["metrics_every_s"]
+                publisher.publish_metrics(make_metrics(
+                    source.timestamp, site, camera, len(people), fps, tracker.inference_ms,
+                    monitor.occupancy()))
 
             if not args.no_window:
                 draw_zones(frame, zones, monitor.occupancy())
@@ -80,8 +93,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        report(monitor.close(), config)  # people still inside when we stop
+        report(monitor.close())  # people still inside when we stop
         source.close()
+        if publisher:
+            publisher.close()
         cv2.destroyAllWindows()
 
     print(f"Frames: {frame_count} | last FPS: {fps:.1f} | "
