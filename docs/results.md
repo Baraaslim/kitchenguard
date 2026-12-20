@@ -53,6 +53,19 @@ checks in which the item was detected on a person who was wearing it.
 The confidence threshold and picture size for aprons and gloves were chosen on these same clips, so
 this is a check that it works, not an independent accuracy score.
 
+## ESP32 kitchen node
+
+Measured on December 20, 2026 with the real board on 2.4 GHz home Wi-Fi (signal about -47 dBm).
+
+| What | Result | How |
+| --- | --- | --- |
+| Light command, there and back | Median 109 ms, 95th percentile 124 ms, max 212 ms (50 of 50 answered) | Time from sending the MQTT command on the laptop to receiving the board's "applied" message |
+| Board loses power | Shown as offline 16 s after its last reading | USB cable pulled out; the broker sent the Last Will (one test) |
+| Probe not connected | `sensor_fault` event, no temperature stored | Happened for real because of a wiring mistake |
+| Fridge alarm to Telegram | Arrived; Grafana needed 0.4 s to send it | Probe at room temperature, waiting time cut from 15 min to 1 min for the test (one test) |
+
+The light time does not include the camera or the AI.
+
 ## Known limits
 
 - Aprons seen from the side or from behind are often missed.
