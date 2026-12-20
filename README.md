@@ -4,8 +4,8 @@
 
 KitchenGuard analyzes a kitchen camera on the device itself. It follows each worker with an anonymous
 number, checks for a hairnet or hat, apron and gloves, measures time in each area, and notices when
-someone starts preparing food without washing their hands. An ESP32 in the kitchen watches the fridge
-and shows the PPE result on a light at the entrance. Only problems that need a person go to Telegram.
+someone starts preparing food without washing their hands. An ESP32 in the kitchen watches the fridge,
+shows the PPE result on a light at the entrance, and switches a ventilation fan. Only problems that need a person go to Telegram.
 
 ![Person tracking, zones and PPE checks on a stock clip](docs/images/demo.gif)
 
@@ -75,7 +75,8 @@ If every event sends a message, people stop reading them. So each event has a le
 ## Status and limits
 
 Working: tracking, zones, PPE, the handwash rule, the data stack, the dashboard, Telegram alerts, and
-the ESP32 with fridge probe and entrance light.
+the ESP32 with fridge probe, entrance light and
+ventilation fan (on and off, at low speed).
 
 Not built yet: phone use and idle time (`activity.py` is a placeholder).
 
@@ -84,8 +85,8 @@ Known limits:
 - **Aprons** seen from the side or behind are often missed, which caused two wrong "no apron"
   violations in four test clips.
 - **Handwashing** means standing at the sink long enough. The camera does not check the washing itself.
-- **The fan** gets its commands but turns too slowly: the IRF520 MOSFET opens only partly at 3.3 V
-  (4 V of 12 V measured at the fan). It needs a logic-level MOSFET.
+- **The fan** switches on and off but turns slowly: the IRF520 MOSFET opens only partly at 3.3 V (4 V of
+  12 V measured at the fan). A logic-level MOSFET would give full speed.
 - Tested with one camera, on a laptop instead of an industrial edge computer.
 
 ## Run it
