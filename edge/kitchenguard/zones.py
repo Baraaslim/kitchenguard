@@ -9,6 +9,7 @@ KITCHEN = "kitchen"
 ENTRANCE = "entrance"
 COOKING = "cooking"
 PREP = "prep"
+SINK = "sink"
 
 
 def floor_point(box, width, height):
@@ -98,6 +99,10 @@ class ZoneMonitor:
     def people_in(self, zone):
         """Track IDs that are inside this zone right now."""
         return {track_id for track_id, track in self._tracks.items() if zone in track.inside}
+
+    def zones_by_person(self):
+        """{track_id: the zones that person is in right now}."""
+        return {track_id: set(track.inside) for track_id, track in self._tracks.items()}
 
     def occupancy(self):
         """{zone: number of people inside right now}."""

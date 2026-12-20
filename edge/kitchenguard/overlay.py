@@ -24,12 +24,16 @@ PPE_STATUS_COLORS = {"present": (80, 200, 120), "missing": (90, 90, 240),
                      "unknown": (180, 180, 180)}
 
 
-def draw_people(frame, people):
+HANDWASH_TEXT = {"needs_wash": "  WASH HANDS", "clean": "  hands clean", "unknown": ""}
+
+
+def draw_people(frame, people, handwash):
     for person in people:
         color = COLORS[person.track_id % len(COLORS)]
         x1, y1, x2, y2 = person.box.astype(int).tolist()
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-        _label(frame, f"Person {person.track_id}  {person.confidence:.0%}", x1, y1, color)
+        text = HANDWASH_TEXT[handwash.state(person.track_id)]
+        _label(frame, f"Person {person.track_id}  {person.confidence:.0%}{text}", x1, y1, color)
 
         points = person.keypoints
         visible = points[:, 2] >= MIN_KEYPOINT_CONFIDENCE

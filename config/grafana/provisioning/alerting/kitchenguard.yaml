@@ -80,6 +80,36 @@ groups:
               expression: events
               conditions: [{evaluator: {type: gt, params: [0]}}]
 
+      - uid: handwash-missed
+        title: Handwash missed
+        condition: found
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {tier: "3"}
+        annotations:
+          summary: 'Person {{ .Labels.person }} went to the prep area without washing hands.'
+        data:
+          - refId: events
+            datasourceUid: timescaledb
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: events
+              format: table
+              rawQuery: true
+              rawSql: |
+                SELECT track_id::text AS person, count(*) AS alerts
+                FROM events
+                WHERE type = 'hygiene_violation' AND received_at > now() - interval '5 minutes'
+                GROUP BY 1
+          - refId: found
+            datasourceUid: __expr__
+            model:
+              refId: found
+              type: threshold
+              expression: events
+              conditions: [{evaluator: {type: gt, params: [0]}}]
+
   - orgId: 1
     name: alarm
     folder: KitchenGuard

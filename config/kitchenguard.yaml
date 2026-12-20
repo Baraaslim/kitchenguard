@@ -40,6 +40,10 @@ zone_rules:
   confirm_s: 0.5     # must be in (or out of) a zone this long before it counts
   track_lost_s: 2.0  # not seen for this long = the person has left
 
+handwash:
+  min_wash_s: 20   # unbroken time at the sink that counts as washing; 5 is handy for a demo
+  prep_pass_s: 3   # walking through prep to reach the sink is allowed for this long
+
 actuators:
   vent_fan_off_delay_s: 60  # keep the fan on this long after the cooking zone is empty
 

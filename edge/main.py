@@ -14,6 +14,7 @@ import cv2
 from kitchenguard.actuators import Actuators, VentFan, entrance_light
 from kitchenguard.config import ZONES_PATH, load_config, load_zones, project_path
 from kitchenguard.events import make_event, make_metrics
+from kitchenguard.hygiene import HandwashRule
 from kitchenguard.overlay import draw_people, draw_ppe, draw_status, draw_zones
 from kitchenguard.ppe import PpeDetector, PpeMonitor, ProlongedMissing, attach
 from kitchenguard.publisher import Publisher
@@ -43,6 +44,8 @@ def main():
     if not zones:
         print("No zones drawn yet. Run tools/draw_zones.py first to get zone events.")
     monitor = ZoneMonitor(zones, **config["zone_rules"])
+
+    handwash = HandwashRule(**config["handwash"])
 
     ppe = config["ppe"]
     ppe_models = [m for m in ppe["models"] if project_path(m["weights"]).exists()]
@@ -93,6 +96,7 @@ def main():
             height, width = frame.shape[:2]
             positions = {p.track_id: floor_point(p.box, width, height) for p in people}
             report(monitor.update(positions, source.timestamp))
+            report(handwash.update(monitor.zones_by_person(), source.timestamp))
 
             in_kitchen = monitor.people_in(KITCHEN)
             if ppe_detector and frame_count % ppe["every_n_frames"] == 0:
@@ -119,7 +123,7 @@ def main():
 
             if not args.no_window:
                 draw_zones(frame, zones, monitor.occupancy())
-                draw_people(frame, people)
+                draw_people(frame, people, handwash)
                 if ppe_detector:
                     draw_ppe(frame, ppe_items, people, ppe_monitor)
                 draw_status(frame, fps, tracker.inference_ms, len(people))
