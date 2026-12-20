@@ -59,8 +59,8 @@ If every event sends a message, people stop reading them. So each event has a le
 
 ## Design decisions
 
-- **On the device, not in the cloud.** Video of workers stays in the kitchen, and the app does not
-  depend on the internet.
+- **On the device, not in the cloud.** No picture of a worker is ever stored or sent, only events and
+  numbers. The app does not depend on the internet.
 - **Anonymous by design.** "Person 7" lasts for one visit. There is no face recognition, and no
   guessing of gender or age.
 - **Two PPE models.** My own model, trained on public data, works for hairnets but failed on aprons and
@@ -77,8 +77,7 @@ If every event sends a message, people stop reading them. So each event has a le
 Working: tracking, zones, PPE, the handwash rule, the data stack, the dashboard, Telegram alerts, and
 the ESP32 with fridge probe and entrance light.
 
-Not built yet: violation snapshots with blurred faces, phone use, and idle time. Their files
-(`snapshots.py`, `privacy.py`, `activity.py`) are placeholders.
+Not built yet: phone use and idle time (`activity.py` is a placeholder).
 
 Known limits:
 
@@ -152,10 +151,9 @@ DallasTemperature libraries.
 
 ## Next
 
-1. Save a picture of each violation, with faces blurred before it is stored.
-2. Detect phone use, which should also require washing hands again.
-3. Collect more varied pictures of aprons and gloves, and train one model for all three items.
-4. Replace the MOSFET, and move the app to an edge computer such as an NVIDIA Jetson.
+1. Detect phone use, which should also require washing hands again.
+2. Collect more varied pictures of aprons and gloves, and train one model for all three items.
+3. Replace the MOSFET, and move the app to an edge computer such as an NVIDIA Jetson.
 
 ## Built with
 

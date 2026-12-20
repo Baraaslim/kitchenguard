@@ -37,7 +37,6 @@ CREATE TABLE events (
     track_id     INTEGER,               -- anonymous, restarts with the edge app
     zone         TEXT,
     dwell_s      REAL,
-    snapshot_key TEXT,                  -- image name in MinIO, filled from the snapshot step
     details      JSONB NOT NULL DEFAULT '{}',  -- any other fields of the event
     received_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (event_id, ts)          -- a message delivered twice is stored once

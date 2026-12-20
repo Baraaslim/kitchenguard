@@ -17,8 +17,7 @@ TOPICS = [
     ("kitchenguard/+/+/applied", 0),
     ("kitchenguard/+/actuators/+", 1),
 ]
-EVENT_COLUMNS = ["ts", "event_id", "site", "camera", "type", "track_id", "zone", "dwell_s",
-                 "snapshot_key"]
+EVENT_COLUMNS = ["ts", "event_id", "site", "camera", "type", "track_id", "zone", "dwell_s"]
 
 
 def store_metrics(cursor, data):
@@ -41,8 +40,8 @@ def store_event(cursor, data):
     details = {key: value for key, value in data.items() if key not in EVENT_COLUMNS}
     cursor.execute(
         """INSERT INTO events (ts, event_id, site, camera, type, track_id, zone, dwell_s,
-                               snapshot_key, details)
-           VALUES (COALESCE(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               details)
+           VALUES (COALESCE(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT DO NOTHING""",
         (*values, Jsonb(details)),
     )
