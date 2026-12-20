@@ -181,3 +181,35 @@ class PpeMonitor:
         if not known:
             return None
         return round(100 * known.count(PRESENT) / len(known), 1)
+
+
+class ProlongedMissing:
+    """Raises one event when an item stays missing too long in the prep zone.
+
+    The normal violation goes on the dashboard. This one is worth a message to the supervisor.
+    """
+
+    def __init__(self, after_s):
+        self.after_s = after_s
+        self._since = {}  # (track_id, kind) -> when it went missing
+        self._reported = set()
+
+    def update(self, in_prep, now):
+        """in_prep: {track_id: {kind: status}} for people in the prep zone. Returns events."""
+        status = {(track_id, kind): s for track_id, kinds in in_prep.items()
+                  for kind, s in kinds.items()}
+        for key in list(self._since):  # put it on, or left the zone: start over
+            if status.get(key, PRESENT) == PRESENT:
+                del self._since[key]
+                self._reported.discard(key)
+
+        events = []
+        for key, value in status.items():
+            if value != MISSING:
+                continue
+            missing_s = now - self._since.setdefault(key, now)
+            if missing_s >= self.after_s and key not in self._reported:
+                self._reported.add(key)
+                events.append({"type": "ppe_prolonged", "ts": now, "track_id": key[0],
+                               "item": key[1], "zone": "prep", "missing_s": round(missing_s, 1)})
+        return events

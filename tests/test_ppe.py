@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from kitchenguard.ppe import Item, PpeMonitor, attach
+from kitchenguard.ppe import Item, PpeMonitor, ProlongedMissing, attach
 from kitchenguard.tracker import Person
 
 
@@ -79,3 +79,20 @@ def test_compliance_is_the_share_of_items_worn():
     monitor = make_monitor()
     run(monitor, lambda t: {"head", "body"}, 3)
     assert monitor.compliance_pct({1}) == pytest.approx(66.7)
+
+
+def test_prolonged_missing_is_reported_once_after_the_limit():
+    rule = ProlongedMissing(after_s=120)
+    events = [e for t in range(300) for e in rule.update({1: {"hands": "missing"}}, t)]
+    assert [(e["ts"], e["item"], e["track_id"]) for e in events] == [(120, "hands", 1)]
+
+
+def test_prolonged_missing_restarts_when_worn_or_outside_prep():
+    rule = ProlongedMissing(after_s=120)
+    for interruption in ({1: {"hands": "present"}}, {}):
+        for t in range(100):
+            assert rule.update({1: {"hands": "missing"}}, t) == []
+        assert rule.update(interruption, 100) == []
+        for t in range(101, 200):
+            assert rule.update({1: {"hands": "missing"}}, t) == []
+        rule.update({}, 200)

@@ -15,11 +15,11 @@ from kitchenguard.actuators import Actuators, VentFan, entrance_light
 from kitchenguard.config import ZONES_PATH, load_config, load_zones, project_path
 from kitchenguard.events import make_event, make_metrics
 from kitchenguard.overlay import draw_people, draw_ppe, draw_status, draw_zones
-from kitchenguard.ppe import PpeDetector, PpeMonitor, attach
+from kitchenguard.ppe import PpeDetector, PpeMonitor, ProlongedMissing, attach
 from kitchenguard.publisher import Publisher
 from kitchenguard.tracker import PersonTracker
 from kitchenguard.video_source import VideoSource
-from kitchenguard.zones import COOKING, ENTRANCE, KITCHEN, ZoneMonitor, floor_point
+from kitchenguard.zones import COOKING, ENTRANCE, KITCHEN, PREP, ZoneMonitor, floor_point
 
 WINDOW = "KitchenGuard (press q to quit)"
 
@@ -52,6 +52,7 @@ def main():
     ppe_detector = PpeDetector(ppe_models, ppe["device"]) if ppe_models else None
     ppe_kinds = [kind for model in ppe_models for kind in model["items"]]
     ppe_monitor = PpeMonitor(ppe_kinds, ppe["grace_s"], ppe["window_s"], ppe["min_seen_share"])
+    prolonged = ProlongedMissing(ppe["prep_alert_s"])
     ppe_items = []
 
     source = VideoSource(args.source or config["camera"]["source"])
@@ -98,6 +99,9 @@ def main():
                 ppe_items = ppe_detector.detect(frame) if people else []
                 report(ppe_monitor.update(people, attach(ppe_items, people), in_kitchen,
                                           source.timestamp))
+                report(prolonged.update({track_id: ppe_monitor.statuses(track_id)
+                                         for track_id in monitor.people_in(PREP)},
+                                        source.timestamp))
 
             actuators.set("entrance_light", entrance_light(
                 [ppe_monitor.statuses(track_id) for track_id in monitor.people_in(ENTRANCE)]))

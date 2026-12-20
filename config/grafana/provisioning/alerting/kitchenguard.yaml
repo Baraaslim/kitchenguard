@@ -1,0 +1,117 @@
+# Alerts sent to Telegram. Only tiers 3 and 4: everything smaller stays on the dashboard
+# or on the entrance light, so that people do not learn to ignore the messages.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: supervisor
+    receivers:
+      - uid: telegram-supervisor
+        type: telegram
+        disableResolveMessage: true  # a violation is one moment, so "resolved" means nothing
+        settings:
+          bottoken: $TELEGRAM_BOT_TOKEN
+          chatid: "$TELEGRAM_CHAT_ID"
+          message: '{{ range .Alerts }}⚠️ {{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+  - orgId: 1
+    name: alarm
+    receivers:
+      - uid: telegram-alarm
+        type: telegram
+        settings:
+          bottoken: $TELEGRAM_BOT_TOKEN
+          chatid: "$TELEGRAM_CHAT_ID"
+          message: >-
+            {{ range .Alerts.Firing }}🚨 {{ .Annotations.summary }}{{ "\n" }}{{ end }}{{
+            range .Alerts.Resolved }}✅ Fridge is back at a safe temperature.{{ "\n" }}{{ end }}
+
+policies:
+  - orgId: 1
+    receiver: supervisor
+    group_by: [alertname]
+    group_wait: 5s       # collect alerts that start together into one message
+    group_interval: 1m
+    repeat_interval: 4h
+    routes:
+      - receiver: alarm
+        object_matchers: [[tier, "=", "4"]]
+        group_wait: 0s
+        repeat_interval: 30m  # keep reminding while the food is at risk
+
+groups:
+  - orgId: 1
+    name: supervisor
+    folder: KitchenGuard
+    interval: 10s
+    rules:
+      # The edge app decides when an item has been missing too long
+      # (ppe.prep_alert_s in config/kitchenguard.yaml). This rule only passes it on.
+      - uid: ppe-prolonged
+        title: PPE missing in the prep area
+        condition: found
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {tier: "3"}
+        annotations:
+          summary: 'Person {{ .Labels.person }} has been in the prep area without {{ .Labels.item }} for over {{ .Labels.minutes }} min.'
+        data:
+          - refId: events
+            datasourceUid: timescaledb
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: events
+              format: table
+              rawQuery: true
+              rawSql: |
+                SELECT track_id::text AS person,
+                       CASE details->>'item' WHEN 'head' THEN 'a hat' WHEN 'body' THEN 'an apron'
+                                             ELSE 'gloves' END AS item,
+                       round((details->>'missing_s')::numeric / 60, 1)::float::text AS minutes,
+                       count(*) AS alerts
+                FROM events
+                WHERE type = 'ppe_prolonged' AND received_at > now() - interval '5 minutes'
+                GROUP BY 1, 2, 3
+          - refId: found
+            datasourceUid: __expr__
+            model:
+              refId: found
+              type: threshold
+              expression: events
+              conditions: [{evaluator: {type: gt, params: [0]}}]
+
+  - orgId: 1
+    name: alarm
+    folder: KitchenGuard
+    interval: 30s
+    rules:
+      - uid: fridge-too-warm
+        title: Fridge too warm
+        condition: too_warm
+        for: 15m                 # opening the door for a moment is normal
+        noDataState: KeepLast    # losing the sensor must not look like "fridge is fine"
+        execErrState: KeepLast
+        labels: {tier: "4"}
+        annotations:
+          summary: 'Fridge has been above 5 °C for 15 minutes. {{ with .Values.temperature }}Now {{ printf "%.1f" .Value }} °C. {{ end }}Check the food.'
+        data:
+          - refId: temperature
+            datasourceUid: timescaledb
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: temperature
+              format: table
+              rawQuery: true
+              # The lowest reading of the last minute: one cool reading restarts the 15 minutes.
+              rawSql: |
+                SELECT min(temperature_c) AS temperature
+                FROM fridge_telemetry
+                WHERE received_at > now() - interval '1 minute'
+                HAVING count(*) > 0
+          - refId: too_warm
+            datasourceUid: __expr__
+            model:
+              refId: too_warm
+              type: threshold
+              expression: temperature
+              conditions: [{evaluator: {type: gt, params: [5]}}]

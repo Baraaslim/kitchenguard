@@ -34,6 +34,7 @@ ppe:
   window_s: 2.0                           # smooth the detections over this long
   min_seen_share: 0.3                     # worn if found in at least this share of the window
   grace_s: 5.0                            # missing this long in the kitchen = violation
+  prep_alert_s: 120                       # missing this long in the prep zone = tell the supervisor
 
 zone_rules:
   confirm_s: 0.5     # must be in (or out of) a zone this long before it counts
