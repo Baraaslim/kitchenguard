@@ -62,6 +62,7 @@ Measured on December 20, 2026 with the real board on 2.4 GHz home Wi-Fi (signal 
 | Light command, there and back | Median 109 ms, 95th percentile 124 ms, max 212 ms (50 of 50 answered) | Time from sending the MQTT command on the laptop to receiving the board's "applied" message |
 | Board loses power | Shown as offline 16 s after its last reading | USB cable pulled out; the broker sent the Last Will (one test) |
 | Probe not connected | `sensor_fault` event, no temperature stored | Happened for real because of a wiring mistake |
+| Fan through the IRF520 module | **Too weak**: 4 V of the 12 V supply reached the fan; it started late and turned slowly | Multimeter across the fan while the ESP32 pin was on. The same fan runs well directly on the adapter |
 | Fridge alarm to Telegram | Arrived; Grafana needed 0.4 s to send it | Probe at room temperature, waiting time cut from 15 min to 1 min for the test (one test) |
 
 The light time does not include the camera or the AI.
@@ -71,3 +72,5 @@ The light time does not include the camera or the AI.
 - Aprons seen from the side or from behind are often missed.
 - One visible glove counts as wearing gloves.
 - A person who leaves the picture for more than a moment gets a new ID.
+- The fan needs a logic-level MOSFET. The IRF520 is made for about 10 V on its gate and opens only
+  partly with the ESP32's 3.3 V, so it drops about 8 V and warms up.
