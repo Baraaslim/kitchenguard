@@ -92,6 +92,10 @@ class ZoneMonitor:
                            "kitchen_s": round(track.kitchen_s, 2)})
         return events
 
+    def people_in(self, zone):
+        """Track IDs that are inside this zone right now."""
+        return {track_id for track_id, track in self._tracks.items() if zone in track.inside}
+
     def occupancy(self):
         """{zone: number of people inside right now}."""
         return {

@@ -1,5 +1,60 @@
 # Results
 
 Every number here comes from a test that was actually run, with how it was measured.
+Machine: laptop with an NVIDIA GeForce GTX 1650 Ti (4 GB), plugged in. Date: 2026-12-20.
 
-No results yet.
+## Person model: PyTorch vs TensorRT
+
+YOLO26n-pose at 640x480. 300 frames of a stock kitchen clip with two workers, 3 rounds, versions
+taking turns. "Full step" includes preparing the frame and reading the result, but not video
+decoding, tracking or drawing. Run with `tools/benchmark.py`.
+
+| Version | Model only (ms) | Full step, mean (ms) | Full step, p95 (ms) | FPS | Speedup | Same people as FP32 |
+| --- | --- | --- | --- | --- | --- | --- |
+| PyTorch FP32 | 14.2 | 16.6 | 17.6 | 60 | 1.00x | 600/600 |
+| PyTorch FP16 | 20.1 | 22.8 | 24.4 | 44 | 0.73x | 600/600 |
+| TensorRT FP16 | 2.9 | 5.3 | 5.9 | 187 | 3.10x | 600/600 |
+
+"Same people" compares detections above 50% confidence, with box overlap (IoU) of at least 0.9.
+
+## PPE model: training
+
+YOLO26n fine-tuned on Google Colab (T4) for up to 50 epochs with `training/train_ppe.py`, using
+KitchenHygiene v2 and kitchen (Maria) v4 from Roboflow Universe.
+
+Most pictures in the public validation and test sets were near copies of training pictures: 794 of
+914 in validation and 433 of 485 in test for KitchenHygiene. Those scores would be too high, so
+look-alike pictures were grouped and each group was put in only one split.
+
+Test set after cleaning: 250 pictures.
+
+| Class | Test boxes | Precision | Recall | AP50 | Used in the app |
+| --- | --- | --- | --- | --- | --- |
+| Hairnet | 305 | 0.905 | 0.898 | 0.935 | Yes |
+| Apron | 4 | - | 0.000 | 0.000 | No |
+| Gloves | 8 | - | 0.000 | 0.000 | No |
+
+Aprons and gloves failed here and on new video. They appear in only 9 and 7 look-alike groups, so
+there was too little variety to learn from, or to measure them properly.
+
+## PPE in the app: new video
+
+Aprons and gloves come from the open-vocabulary model YOLOE-26s instead, without training. Four
+stock clips that were not used for training, checked every 3rd frame. "Found" is the share of
+checks in which the item was detected on a person who was wearing it.
+
+| Clip | Hat | Apron | Gloves | Violations raised |
+| --- | --- | --- | --- | --- |
+| baker_gloves | 236/236 (chef hat) | 219/236 | 236/236 | None, correct |
+| kitchen_baking | Not worn | 81/136 | 132/136 | No hat, correct |
+| kitchen_two (2 people) | Not worn | 578/850 | Not worn | No hat and no gloves for both, correct; gloves reported twice for one person |
+| kitchen_dishes | Not worn | 31/178 | Not worn | No hat and no gloves, correct; **no apron, wrong** |
+
+The confidence threshold and picture size for aprons and gloves were chosen on these same clips, so
+this is a check that it works, not an independent accuracy score.
+
+## Known limits
+
+- Aprons seen from the side or from behind are often missed.
+- One visible glove counts as wearing gloves.
+- A person who leaves the picture for more than a moment gets a new ID.

@@ -15,6 +15,25 @@ person_model:
   tracker: "bytetrack.yaml"               # ByteTrack defaults from Ultralytics
   device: 0                               # first NVIDIA GPU; "cpu" also works
   image_size: 640
+  # Faster TensorRT version from tools/export_tensorrt.py, used if the file exists.
+  engine: "edge/models/yolo26n-pose-fp16.engine"
+  engine_image_size: [480, 640]           # height, width: fixed when the engine is built
+
+ppe:
+  models:                                 # items: what we check -> class names in that model
+    - weights: "edge/models/ppe_best.pt"  # our model, trained with training/train_ppe.py
+      items: {head: ["hairnet"]}
+      image_size: 640
+      min_confidence: 0.4
+    - weights: "edge/models/yoloe_apron_glove.pt"  # from tools/prepare_ppe_vocabulary.py
+      items: {body: ["apron"], hands: ["glove"]}
+      image_size: 960                     # larger, because aprons far away are small
+      min_confidence: 0.25
+  device: 0
+  every_n_frames: 3                       # PPE changes slowly, so skip frames to save time
+  window_s: 2.0                           # smooth the detections over this long
+  min_seen_share: 0.3                     # worn if found in at least this share of the window
+  grace_s: 5.0                            # missing this long in the kitchen = violation
 
 zone_rules:
   confirm_s: 0.5     # must be in (or out of) a zone this long before it counts

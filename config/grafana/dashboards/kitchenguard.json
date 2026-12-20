@@ -268,9 +268,21 @@
             {
               "type": "value",
               "options": {
-                "0": { "text": "0", "color": "#383838", "index": 0 },
-                "1": { "text": "1", "color": "#1757ac", "index": 1 },
-                "2": { "text": "2", "color": "#338ced", "index": 2 }
+                "0": {
+                  "text": "0",
+                  "color": "#383838",
+                  "index": 0
+                },
+                "1": {
+                  "text": "1",
+                  "color": "#1757ac",
+                  "index": 1
+                },
+                "2": {
+                  "text": "2",
+                  "color": "#338ced",
+                  "index": 2
+                }
               }
             },
             {
@@ -278,7 +290,11 @@
               "options": {
                 "from": 3,
                 "to": null,
-                "result": { "text": "3 or more", "color": "#84b9f3", "index": 3 }
+                "result": {
+                  "text": "3 or more",
+                  "color": "#84b9f3",
+                  "index": 3
+                }
               }
             }
           ],
@@ -391,7 +407,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT ts AS \"Time\", 'Person ' || track_id AS \"Who\", replace(type, '_', ' ') AS \"Event\", zone AS \"Zone\", dwell_s AS \"Stayed\"\nFROM events\nWHERE $__timeFilter(ts)\nORDER BY ts DESC, type\nLIMIT 100"
+          "rawSql": "SELECT ts AS \"Time\", 'Person ' || track_id AS \"Who\", replace(type, '_', ' ') || CASE details->>'item' WHEN 'head' THEN ': no hat' WHEN 'body' THEN ': no apron' WHEN 'hands' THEN ': no gloves' ELSE '' END AS \"Event\", zone AS \"Zone\", dwell_s AS \"Stayed\"\nFROM events\nWHERE $__timeFilter(ts)\nORDER BY ts DESC, type\nLIMIT 100"
         }
       ],
       "fieldConfig": {
@@ -414,12 +430,145 @@
                 "value": 1
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
           }
         ]
       },
       "options": {
         "showHeader": true,
         "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "PPE compliance",
+      "description": "Share of hats, aprons and gloves worn by people in the kitchen, for items the camera can see.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT ppe_compliance_pct FROM metrics WHERE ts > now() - interval '10 seconds' ORDER BY ts DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "Nobody to check",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 72
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "PPE violations by item",
+      "description": "How often an item was missing for longer than the grace time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 21,
+        "w": 15,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT CASE details->>'item' WHEN 'head' THEN 'hat' WHEN 'body' THEN 'apron' ELSE 'gloves' END AS item, count(*) AS violations\nFROM events\nWHERE type = 'ppe_violation' AND $__timeFilter(ts)\nGROUP BY 1\nORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "No violations",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "fillOpacity": 100,
+            "lineWidth": 0,
+            "axisGridShow": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "item",
+        "showValue": "always",
+        "barWidth": 0.6,
+        "barRadius": 0.1,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
       }
     }
   ]

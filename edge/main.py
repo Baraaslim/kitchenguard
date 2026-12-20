@@ -11,13 +11,14 @@ from collections import deque
 
 import cv2
 
-from kitchenguard.config import load_config, load_zones
+from kitchenguard.config import ZONES_PATH, load_config, load_zones, project_path
 from kitchenguard.events import make_event, make_metrics
-from kitchenguard.overlay import draw_people, draw_status, draw_zones
+from kitchenguard.overlay import draw_people, draw_ppe, draw_status, draw_zones
+from kitchenguard.ppe import PpeDetector, PpeMonitor, attach
 from kitchenguard.publisher import Publisher
 from kitchenguard.tracker import PersonTracker
 from kitchenguard.video_source import VideoSource
-from kitchenguard.zones import ZoneMonitor, floor_point
+from kitchenguard.zones import KITCHEN, ZoneMonitor, floor_point
 
 WINDOW = "KitchenGuard (press q to quit)"
 
@@ -25,6 +26,7 @@ WINDOW = "KitchenGuard (press q to quit)"
 def parse_args():
     parser = argparse.ArgumentParser(description="KitchenGuard edge vision app")
     parser.add_argument("--source", help="override camera.source from the config")
+    parser.add_argument("--zones", default=ZONES_PATH, help="zones file for this video")
     parser.add_argument("--no-window", action="store_true", help="run without showing video")
     parser.add_argument("--no-publish", action="store_true", help="do not send anything over MQTT")
     parser.add_argument("--max-frames", type=int, help="stop after this many frames")
@@ -36,10 +38,21 @@ def main():
     config = load_config()
     site, camera = config["site"], config["camera"]["id"]
     tracker = PersonTracker(config["person_model"])
-    zones = load_zones()
+    zones = load_zones(project_path(args.zones))
     if not zones:
         print("No zones drawn yet. Run tools/draw_zones.py first to get zone events.")
     monitor = ZoneMonitor(zones, **config["zone_rules"])
+
+    ppe = config["ppe"]
+    ppe_models = [m for m in ppe["models"] if project_path(m["weights"]).exists()]
+    for model in ppe["models"]:
+        if model not in ppe_models:
+            print(f"No PPE model at {model['weights']}, so {', '.join(model['items'])} not checked.")
+    ppe_detector = PpeDetector(ppe_models, ppe["device"]) if ppe_models else None
+    ppe_kinds = [kind for model in ppe_models for kind in model["items"]]
+    ppe_monitor = PpeMonitor(ppe_kinds, ppe["grace_s"], ppe["window_s"], ppe["min_seen_share"])
+    ppe_items = []
+
     source = VideoSource(args.source or config["camera"]["source"])
 
     publisher = None if args.no_publish else Publisher(config["mqtt"], site, camera)
@@ -71,6 +84,12 @@ def main():
             positions = {p.track_id: floor_point(p.box, width, height) for p in people}
             report(monitor.update(positions, source.timestamp))
 
+            in_kitchen = monitor.people_in(KITCHEN)
+            if ppe_detector and frame_count % ppe["every_n_frames"] == 0:
+                ppe_items = ppe_detector.detect(frame) if people else []
+                report(ppe_monitor.update(people, attach(ppe_items, people), in_kitchen,
+                                          source.timestamp))
+
             finish_times.append(time.perf_counter())
             if len(finish_times) > 1:
                 fps = (len(finish_times) - 1) / (finish_times[-1] - finish_times[0])
@@ -79,11 +98,13 @@ def main():
                 next_metrics = source.timestamp + config["mqtt"]["metrics_every_s"]
                 publisher.publish_metrics(make_metrics(
                     source.timestamp, site, camera, len(people), fps, tracker.inference_ms,
-                    monitor.occupancy()))
+                    monitor.occupancy(), ppe_monitor.compliance_pct(in_kitchen)))
 
             if not args.no_window:
                 draw_zones(frame, zones, monitor.occupancy())
                 draw_people(frame, people)
+                if ppe_detector:
+                    draw_ppe(frame, ppe_items, people, ppe_monitor)
                 draw_status(frame, fps, tracker.inference_ms, len(people))
                 cv2.imshow(WINDOW, frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):

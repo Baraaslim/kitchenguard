@@ -16,7 +16,9 @@ def make_event(event, site, camera):
             "site": site, "camera": camera}
 
 
-def make_metrics(timestamp, site, camera, people, fps, inference_ms, occupancy):
+def make_metrics(timestamp, site, camera, people, fps, inference_ms, occupancy,
+                 ppe_compliance_pct=None):
     """The once-per-second status message."""
     return {"ts": iso_utc(timestamp), "site": site, "camera": camera, "people": people,
-            "fps": round(fps, 1), "inference_ms": round(inference_ms, 1), "occupancy": occupancy}
+            "fps": round(fps, 1), "inference_ms": round(inference_ms, 1), "occupancy": occupancy,
+            "ppe_compliance_pct": ppe_compliance_pct}

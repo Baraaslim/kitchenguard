@@ -1,0 +1,6 @@
+# Zones for the demo clip footage/kitchen_baking.mp4:
+#   edge/.venv/Scripts/python edge/main.py --source footage/kitchen_baking.mp4 --zones config/zones_demo.yaml
+zones:
+  kitchen: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+  prep: [[0.0, 0.55], [0.75, 0.55], [0.75, 1.0], [0.0, 1.0]]
+  cooking: [[0.76, 0.55], [1.0, 0.55], [1.0, 1.0], [0.76, 1.0]]

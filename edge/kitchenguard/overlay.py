@@ -18,6 +18,12 @@ COLORS = [
 ]  # blue, green, red order (OpenCV)
 
 
+PPE_NAMES = {"head": "hat", "body": "apron", "hands": "gloves"}
+PPE_STATUS_TEXT = {"present": "OK", "missing": "MISSING", "unknown": "?"}
+PPE_STATUS_COLORS = {"present": (80, 200, 120), "missing": (90, 90, 240),
+                     "unknown": (180, 180, 180)}
+
+
 def draw_people(frame, people):
     for person in people:
         color = COLORS[person.track_id % len(COLORS)]
@@ -32,6 +38,19 @@ def draw_people(frame, people):
                 cv2.line(frame, _pixel(points[a]), _pixel(points[b]), color, 2)
         for point in points[visible]:
             cv2.circle(frame, _pixel(point), 3, (255, 255, 255), -1)
+
+
+def draw_ppe(frame, items, people, monitor):
+    """Draw each PPE item, and a checklist under each person's name."""
+    for item in items:
+        x1, y1, x2, y2 = item.box.astype(int).tolist()
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 255, 255), 1)
+    for person in people:
+        x, y = int(person.box[0]), max(int(person.box[1]), 22)
+        for kind, status in monitor.statuses(person.track_id).items():
+            y += 24
+            _label(frame, f"{PPE_NAMES[kind]}: {PPE_STATUS_TEXT[status]}", x, y,
+                   PPE_STATUS_COLORS[status])
 
 
 def draw_zones(frame, zones, occupancy):
