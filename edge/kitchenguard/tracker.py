@@ -18,9 +18,14 @@ class Person:
 
 class PersonTracker:
     def __init__(self, settings):
-        weights = project_path(settings["weights"])
-        weights.parent.mkdir(parents=True, exist_ok=True)
-        self.model = YOLO(str(weights))
+        engine = project_path(settings["engine"])
+        if engine.exists():
+            weights, self.image_size = engine, settings["engine_image_size"]
+        else:
+            weights, self.image_size = project_path(settings["weights"]), settings["image_size"]
+            weights.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Person model: {weights.name}")
+        self.model = YOLO(str(weights), task="pose")
         self.settings = settings
         self.inference_ms = 0.0
 
@@ -33,7 +38,7 @@ class PersonTracker:
             persist=True,
             tracker=self.settings["tracker"],
             device=self.settings["device"],
-            imgsz=self.settings["image_size"],
+            imgsz=self.image_size,
             classes=[0],  # person
             verbose=False,
         )[0]

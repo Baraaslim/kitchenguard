@@ -9,3 +9,6 @@ lap==0.5.14
 pytest==9.2.0
 paho-mqtt==2.2.0
 python-dotenv==1.2.4
+tensorrt-cu12==10.16.1.11  # large download; only needed for the .engine models
+onnx==1.23.2
+onnxslim==0.1.100

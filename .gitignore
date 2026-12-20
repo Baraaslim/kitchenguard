@@ -13,6 +13,7 @@ __pycache__/
 *.onnx
 *.engine
 *.torchscript
+edge/models/
 
 # Training output, datasets and test footage
 runs/
