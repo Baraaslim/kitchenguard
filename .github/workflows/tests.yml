@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: edge/requirements.txt
+      # The rules need no GPU, so install the small CPU build of PyTorch.
+      - name: Install
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install ultralytics==8.4.249 lap==0.5.14 pyyaml==6.0.5 python-dotenv==1.2.4 paho-mqtt==2.2.0 pytest==9.2.0
+      - name: Test
+        run: python -m pytest tests -q
+
+  ingest-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the ingest service
+        run: docker build ./ingest
