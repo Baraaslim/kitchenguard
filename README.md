@@ -1,5 +1,7 @@
 # KitchenGuard
 
+![tests](https://github.com/Baraaslim/kitchenguard/actions/workflows/tests.yml/badge.svg)
+
 **A camera that checks food-safety rules in a restaurant kitchen, and acts on them.**
 
 KitchenGuard analyzes a kitchen camera on the device itself. It follows each worker with an anonymous
